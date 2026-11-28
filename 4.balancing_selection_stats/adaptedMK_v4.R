@@ -4,72 +4,139 @@ library(doMC)
 registerDoMC(16)
 library(stringr)
 
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq_dest/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
-inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.geneID.rds")
-# gene_col <- "gene_id_fbgn_fromGFF"
+dataset <- "poolseq"
+spp <- "mel"
 
-mel_gff <- "/project/berglandlab/anjali/drosophila_polymorphism/data_files/fastas/dmel/GCF_000001215.4_Release_6_plus_ISO1_MT_genomic.gff"
+if (dataset == "inbred") {
+    shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
+    maf_cols <- c("maf_mel", "maf_sim")
+    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
+} else if (dataset == "poolseq") {
+    shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq_dest/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+    maf_cols <- c("poly_af_mel", "poly_af_sim")
+    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
 
+
+} else {
+    stop(paste0("Invalid dataset: ", dataset))
+}
+
+if (spp == "mel") {
+    effect_col <- "effect_mel"
+    gene_col <- "geneID_fbgn"
+    variant_col <- "variant.id_mel"
+    other_var_col <- "variant.id_sim"
+    maf_col <- maf_cols[1]
+
+} else if (spp == "sim") {
+    effect_col <- "effect_sim"
+    gene_col <- "gene_sim"
+    variant_col <- "variant.id_sim"
+    other_var_col <- "variant.id_mel"
+    maf_col <- maf_cols[2]
+
+
+} else {
+    stop(paste0("Invalid species: ", spp))
+}
 
 cand_classes <- c("A", "B", "F", "G", "O", "P", "X", "Y")
 tsp_classes <- c("A", "B")
 conv_classes <- c("F", "G", "O", "P", "X", "Y")
 
-NS_tsp <- c("A")
-NS_conv <- c("F", "O", "X")
-NS_shared <- c("A", "C", "E", "F", "H", "J", "K", "N", "O", "Q", "S", "T", "W", "X")
+### alpha = 1 - (Ps * SPns)/(Pns * SPs)
+### OR = 1 - alpha 
+# positive alpha indicates balancing selection 
+# Ps / Pns = within-species syn/ns polymorphism
+# SPs / SPns = shared (both mel and sim) syn/ns polymorphism 
 
-gff <- fread(
-        cmd = paste("grep -v '^#'", shQuote(mel_gff)), 
-        sep="\t", header=F, 
-        col.names=c(
-            "chr", "source", "feature", "start", "end", "score", "strand", "phase", "attributes"
-    ))
+get_PsPns_SPsSPns <- function(dt, maf = 0.05){
+    within_spp <- dt[!is.na(get(gene_col)) & !is.na(get(maf_col)) & 
+        pmin(get(maf_col),1-get(maf_col)) >= maf]
+    shared_dt <- dt[!is.na(get(gene_col)) & 
+        classification%in%cand_classes & 
+        !is.na(get(maf_cols[1])) & !is.na(get(maf_cols[2])) & 
+        pmin(get(maf_cols[1]),1-get(maf_cols[1])) >= maf & 
+        pmin(get(maf_cols[2]),1-get(maf_cols[2])) >= maf]
 
-# map chr names to dm6 normal names 
-chr_map <- gff[ feature == "region" & grepl("genome=chromosome", attributes),
-    .(chr_gff = chr, chr = sub(".*Name=([^;]+);.*", "\\1", attributes))]
+    # dt <- dt[!is.na(get(gene_col)) & !is.na(get(maf_col)) & pmin(get(maf_col), 1-get(maf_col)) >= maf]
+    P_counts <- within_spp[is.na(get(other_var_col)), .(
+        Ps=sum(get(effect_col)=="synonymous_variant",na.rm=TRUE),
+        Pns=sum(get(effect_col)=="missense_variant",na.rm=TRUE)
+    ), by=gene_col]
 
-gff[chr_map, chr_dm6 := i.chr, on = .(chr = chr_gff)]
-unique(gff[!is.na(chr_dm6), .(chr, chr_dm6)]) # X, 2L, 2R, 3L, 3R, 4, Y
-cds_gff <- gff[feature == "CDS" & !is.na(chr_dm6), .(chr_dm6, start, end, strand, phase, attributes)]
-cds_gff[, transcript_id := str_extract(attributes, "(?<=Parent=rna-)[^;,]+")]
-cds_gff[, gene_name := str_extract(attributes, "(?<=;gene=)[^;]+")]
-cds_gff[, gene_id_fbgn := str_extract(attributes, "FBgn[0-9]+")]
+    shared_counts <- shared_dt[, .(
+        SPs=sum(get(effect_col)=="synonymous_variant",na.rm=TRUE),
+        SPns=sum(get(effect_col)=="missense_variant",na.rm=TRUE)
+    ), by=gene_col]
 
-
-poolseq_dt[
-    cds_gff,
-    test_dm6_geneID_fbgn := i.gene_id_fbgn,
-    on = .(
-        chr = chr_dm6,
-        pos >= start,
-        pos <= end
-    )
-]
-
-
-
-asymptotic_MKlike_stats <- function(Ps, Pns, SPs, SPns, pseudo=0, min_count=0) {
-    Ps <- Ps + pseudo
-    Pns <- Pns + pseudo
-    SPs <- SPs + pseudo
-    SPns <- SPns + pseudo
-
-     if (Ps > min_count && Pns > min_count && SPs > min_count && SPns > min_count) {
-        alpha <- 1 - (Ps * SPns) / (Pns * SPs)
-        OR <- 1 - alpha 
-        data.table(
-            alpha = alpha, 
-            OR = OR,
-            logOR = log(OR)
-        )
-    } else {
-        data.table(
-            alpha = NA_real_,
-            OR = NA_real_,
-            logOR = NA_real_
-        )
-    }
+    merge(P_counts,shared_counts,by=gene_col,all=TRUE)[
+        , (c("Ps","Pns","SPs","SPns")) := 
+            lapply(.SD,function(x) fifelse(is.na(x),0L,x)
+        ), .SDcols=c("Ps","Pns","SPs","SPns")][, maf := maf]
+    
 }
 
+maf_inputs <- c(0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50)
+
+gene_counts <- rbindlist(lapply(maf_inputs, function(maf) get_PsPns_SPsSPns(shared_dt, maf)))
+
+
+gene_counts[, `:=`(
+    OR = (Ps * SPns) / (Pns * SPs),
+    alpha = 1 - (Ps * SPns) / (Pns * SPs)
+)]
+gene_counts[, logOR := log(OR)]
+gene_counts[Pns == 0 | SPs == 0, `:=`(OR=NA_real_, alpha=NA_real_, logOR=NA_real_)]
+
+saveRDS(gene_counts, results_dt)
+
+
+# gene_counts[
+#     ,
+#     c("alpha", "OR", "logOR") :=
+#         adaptedMK_balancingSelectionTest(Ps, Pns, SPs, SPns)
+# ]
+
+# gene_counts[]
+
+# adaptedMK_balancingSelectionTest <- function(Ps, Pns, SPs, SPns, pseudo=0, min_count=0) {
+#     Ps <- Ps + pseudo
+#     Pns <- Pns + pseudo
+#     SPs <- SPs + pseudo
+#     SPns <- SPns + pseudo
+
+#      if (Ps >= min_count && Pns >= min_count && SPs >= min_count && SPns >= min_count) {
+#         alpha <- 1 - (Ps * SPns) / (Pns * SPs)
+#         OR <- 1 - alpha 
+#         data.table(
+#             alpha = alpha, 
+#             OR = OR,
+#             logOR = log(OR)
+#         )
+#     } else {
+#         data.table(
+#             alpha = NA_real_,
+#             OR = NA_real_,
+#             logOR = NA_real_
+#         )
+#     }
+# }
+
+
+# dt[, .(
+    #         Ps = sum(!is.na(get(variant_col)) & is.na(get(other_var_col)) &
+    #             get(effect_col) == "synonymous_variant", na.rm = TRUE),
+
+    #         Pns = sum(!is.na(get(variant_col)) & is.na(get(other_var_col)) &
+    #             get(effect_col) == "missense_variant", na.rm = TRUE),
+
+    #         SPs = sum(classification %in% cand_classes &
+    #             get(effect_col) == "synonymous_variant",
+    #             na.rm = TRUE),
+
+    #         SPns = sum(classification %in% cand_classes &
+    #             get(effect_col) == "missense_variant",
+    #             na.rm = TRUE)
+    #     ), by = gene_col
+    # ][, maf := maf]
