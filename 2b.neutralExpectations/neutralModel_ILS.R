@@ -1,6 +1,6 @@
 library(data.table)
 
-dataset <- "poolseq"
+dataset <- "inbred"
 
 if (dataset == "inbred"){
     snp.dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
@@ -13,7 +13,10 @@ if (dataset == "inbred"){
 # calculated by adding avg-lineage-specific divergence via Langley, 2012, Genetics, where Dmel = avg(0.0384, 0.03017); Dsim = 0.02432
 dMEL <- mean(c(0.0384, 0.03017)) 
 dSIM <- 0.02432
-dXY <- mean(c(dMEL, dSIM)) # between species Dxy (synonymous between-species nucleotide divergence)
+dXY <- sum(c(dMEL, dSIM)) # between species Dxy (synonymous between-species nucleotide divergence)
+# dXY <- 0.0483 # Nolte 2012; https://genome.cshlp.org/content/23/1/99
+# dXY <- 0.1181 # Kern 2005; https://academic.oup.com/mbe/article/22/1/51/973833
+
 
 # syn polymorphism within species; calculated by Nolte, 2008, Genetics, taking averages 
 # note: expected psim > pmel 
@@ -25,18 +28,18 @@ e2 <- exp(-((dXY-max(pSIM, pMEL))/(pMEL)))
 prop.exp.tsp <- e1*e2
 prop.exp.tsp
 
-# num.synTSP.obs <- nrow(snp.dt[classification%in%c("B")])
-num.synTSP.obs <- nrow(snp.dt[classification%in%c("A", "B")])
+num.synTSP.obs <- nrow(snp.dt[classification%in%c("B")])
+# num.synTSP.obs <- nrow(snp.dt[classification%in%c("A", "B")])
 
 
 # what should this be? total number of shared snps? like anything classed same-site?
 
 # all same-site shared snps (includes TSP candidates, conv, divergent)
 # numEligibleSNPs<- nrow(snp.dt[classification%in%c("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P")])
-numEligibleSNPs<- nrow(snp.dt[!is.na(classification)]) # all shared homologous snps
-numEligibleSNPs<- nrow(snp.dt[!is.na(classification) & !is.na(variant.id_mel) & !is.na(variant.id_sim)]) # all shared homologous snps
+# numEligibleSNPs<- nrow(snp.dt[!is.na(classification)]) # all shared homologous snps
+# numEligibleSNPs<- nrow(snp.dt[!is.na(classification) & !is.na(variant.id_mel) & !is.na(variant.id_sim)]) # all shared homologous snps
 
-numEligibleSNPs<- nrow(snp.dt) # all unique SNPs (including species-specific snps)
+# numEligibleSNPs<- nrow(snp.dt) # all unique SNPs (including species-specific snps)
 
 
 
@@ -104,12 +107,11 @@ prop.obs.tsp <- num.synTSP.obs/numEligibleSNPs
 num.synTSP.exp <- prop.exp.tsp * numEligibleSNPs
 enrichment <- log2(num.synTSP.obs/(num.synTSP.exp))
 
-prop.exp.tsp # 0.07251249
-num.synTSP.exp # 782.9899
-enrichment # 3.346609
-
-prop.obs.tsp # 0.7376366
-num.synTSP.obs # 7965
+prop.exp.tsp 
+prop.obs.tsp 
+num.synTSP.exp 
+num.synTSP.obs 
+enrichment 
 
 # summary:
 list(
