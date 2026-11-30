@@ -9,7 +9,7 @@ library(doMC)
 dataset <- "inbred"    # poolseq or inbred
 
 if (dataset == "poolseq") {
-    proj_dir <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq_dest/classed/"
+    proj_dir <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/"
     # input file
     shared_dt <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/shared/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.annotatedSim.annotatedMel.cleaner.rds")
 

@@ -1,7 +1,7 @@
 library(data.table)
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq_dest/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
 inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.rds")
 
 
@@ -21,7 +21,7 @@ get_euler_counts <- function(dt, dataset_name) {
   # Classification groups
   shared[classification %in% tsp_classes, group := "TSP"]
   shared[classification %in% conv_classes, group := "Convergent"]
-  shared[!is.na(classification) & !classification %in%c(tsp_classes, conv_classes), group := "Shared other"]
+  shared[!is.na(classification) & !classification %in%c(tsp_classes, conv_classes), group := "Shared Other"]
 
   data.table(
     dataset = dataset_name,

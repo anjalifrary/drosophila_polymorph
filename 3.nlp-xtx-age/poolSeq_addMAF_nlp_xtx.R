@@ -5,7 +5,7 @@ library(SeqArray)
 
 shared_dt <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.shared.bothMelSim.classed.rds")
 
-# shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/poolseq_dest/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.shared.bothMelSim.classed.rds")
+# shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.shared.bothMelSim.classed.rds")
 
 
 final_dt_save <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.shared.bothMelSim.classed.maf.nlp.xtx.geva.rds"

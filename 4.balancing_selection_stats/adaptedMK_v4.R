@@ -12,7 +12,7 @@ if (dataset == "inbred") {
     maf_cols <- c("maf_mel", "maf_sim")
     results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
 } else if (dataset == "poolseq") {
-    shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq_dest/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+    shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
     maf_cols <- c("poly_af_mel", "poly_af_sim")
     results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
 
