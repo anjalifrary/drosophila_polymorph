@@ -6,13 +6,126 @@ tsp_classes <- c("A", "B")
 conv_classes <- c("F", "G", "O", "P", "X", "Y")
 
 enz <- fread("/scratch/ejy4bu/drosophila/Dmel_enzyme_data_fb_2026_03.tsv", skip=4)
-enz.ag <- enz[,list(enz=.N),gene_id]
 enzyme_genes <- unique(enz$gene_id)
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
-inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.rds")
-gene_col <- "gene_id_fbgn_fromGFF"
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
+gene_col <- "geneID_fbgn"
+
+inbred_dt[, is_enzyme := get(gene_col) %in% enzyme_genes]
+poolseq_dt[, is_enzyme := get(gene_col) %in% enzyme_genes]
+
+enzyme_category_summary <- function(dt, dataset) {
+    classed <- dt[!is.na(classification)]
+    tsp <- classed[classification %in% tsp_classes]
+    conv <- classed[classification %in% conv_classes]
+    other <- classed[!classification %in% cand_classes]
+
+    rbindlist(list(
+        data.table(dataset=dataset, category="TSP candidates", N=nrow(tsp), enzyme_N=sum(tsp$is_enzyme), prop_enzyme=mean(tsp$is_enzyme)),
+        data.table(dataset=dataset, category="Convergent", N=nrow(conv), enzyme_N=sum(conv$is_enzyme), prop_enzyme=mean(conv$is_enzyme)),
+        data.table(dataset=dataset, category="Other", N=nrow(other), enzyme_N=sum(other$is_enzyme), prop_enzyme=mean(other$is_enzyme))
+    ))
+}
+
+enzyme_results <- rbindlist(list(
+    enzyme_category_summary(inbred_dt, "Inbred"),
+    enzyme_category_summary(poolseq_dt, "PoolSeq")
+))
+
+
+enzyme_results[, category := factor(category, levels=c("TSP candidates", "Convergent", "Other"))]
+enzyme_results[, dataset := factor(dataset, levels=c("Inbred", "PoolSeq"))]
+
+# Results table
+enzyme_results[order(dataset, category)]
+
+enzyme_results_pretty <- copy(enzyme_results)
+enzyme_results_pretty[, prop_enzyme := round(prop_enzyme * 100, 2)]
+enzyme_results_pretty
+
+# Compress bar spacing within each panel
+enzyme_results[, x := as.numeric(category) * 0.75]
+
+# Plot
+enzyme_plot <- ggplot(enzyme_results, aes(x=x, y=prop_enzyme, fill=category)) +
+    geom_col(width=0.65) +
+    facet_wrap(~dataset, nrow=1, scales="free_x") +
+    scale_x_continuous(
+        breaks=unique(enzyme_results$x),
+        labels=levels(enzyme_results$category),
+        expand=expansion(add=0.1)
+    ) +
+    scale_y_continuous(labels=scales::percent, expand=expansion(mult=c(0, 0.05))) +
+    scale_fill_manual(values=c(
+        "TSP candidates"="#FF8A80",
+        "Convergent"="#66D9E0",
+        "Other"="grey75"
+    )) +
+    labs(
+        title=NULL,
+        x=NULL,
+        y="Proportion of variants in enzyme genes",
+        fill=NULL
+    ) +
+    theme_classic() +
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30, hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12, face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3, "lines")
+    )
+
+enzyme_plot
+
+### pairwise fisher exact tests to assess significance of proportions
+# bonferroni adjusted p-value 
+library(data.table)
+
+pairs <- list(
+    c("TSP candidates", "Convergent"),
+    c("TSP candidates", "Other"),
+    c("Convergent", "Other")
+)
+
+pairwise_tests <- enzyme_results[, {
+    dt <- .SD
+
+    results <- rbindlist(lapply(pairs, function(pair) {
+        a <- dt[category == pair[1]]
+        b <- dt[category == pair[2]]
+
+        tab <- matrix(c(
+            a$enzyme_N, a$N-a$enzyme_N,
+            b$enzyme_N, b$N-b$enzyme_N
+        ), nrow=2, byrow=TRUE)
+
+        test <- fisher.test(tab)
+
+        data.table(
+            comparison=paste(pair, collapse=" vs "),
+            prop1=a$prop_enzyme,
+            prop2=b$prop_enzyme,
+            diff_pp=(a$prop_enzyme-b$prop_enzyme)*100,
+            odds_ratio=unname(test$estimate),
+            p_value=test$p.value
+        )
+    }))
+
+    results[, p_adj := p.adjust(p_value, method="bonferroni")]
+    results
+}, by=dataset]
+
+pairwise_tests[order(dataset, p_adj)]
+
+
+
+
+
+### old stuff:
 
 shared_dt <- merge(
     inbred_dt[, .(chr, pos, classification, gene_id_fbgn_fromGFF)],
