@@ -1,4 +1,6 @@
 library(data.table)
+library(ggplot2)
+library(scales)
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
 poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
@@ -9,6 +11,7 @@ inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classi
 tsp_classes <- c("A", "B")
 conv_classes <- c("F", "G", "O", "P", "X", "Y")
 
+### functions to get counts & proportions of variant distribution
 get_euler_counts <- function(dt, dataset_name) {
 
   # Species candidate sets
@@ -42,9 +45,80 @@ euler_counts <- rbind(
 )
 
 
-
 #######################################################################
 ### Make Diagrams
+
+### 1. rectangle representation instead of circles
+
+plot_shared_expansion <- function(counts) {
+  datasets <- c("Inbred","PoolSeq")
+  xpos <- c("Inbred"=1,"PoolSeq"=10)
+  left_list <- list()
+  right_list <- list()
+  conn_list <- list()
+
+  for (ds in datasets) {
+    d <- counts[dataset==ds]
+    x <- xpos[ds]
+    union_n <- d$mel+d$sim-d$shared
+
+    left <- data.table(dataset=ds,x=x,category=c("Sim-only","Shared","Mel-only"),count=c(d$sim-d$shared,d$shared,d$mel-d$shared))
+    left[,pct:=count/union_n]
+    left[,ymin:=cumsum(pct)-pct]
+    left[,ymax:=cumsum(pct)]
+    left[,mid:=(ymin+ymax)/2]
+    left[,label:=paste0(category,"\n",comma(count)," (",percent(pct,accuracy=0.1),")")]
+
+    right <- data.table(dataset=ds,x=x+4,category=c("TSP candidates","Convergent","Other"),count=c(d$TSP,d$convergent,d$other_shared))
+    right[,pct:=count/d$shared]
+    right[,ymin:=cumsum(pct)-pct]
+    right[,ymax:=cumsum(pct)]
+    right[,mid:=(ymin+ymax)/2]
+    right[,label:=paste0(category,"\n",comma(count)," (",percent(pct,accuracy=0.1),")")]
+
+    s <- left[category=="Shared"]
+    conn_list[[ds]] <- data.table(x=x+0.4,xend=x+3.6,y=c(s$ymin,s$ymax),yend=c(0,1))
+
+    left_list[[ds]] <- left
+    right_list[[ds]] <- right
+  }
+
+  left_dt <- rbindlist(left_list)
+  right_dt <- rbindlist(right_list)
+  all_bars <- rbind(left_dt,right_dt)
+  conn <- rbindlist(conn_list)
+
+  ggplot()+
+    # Expansion leader lines connecting shared segment to shared breakdown
+    geom_segment(data=conn,aes(x=x,xend=xend,y=y,yend=yend),color="#B99AC7",linewidth=0.6,alpha=0.65)+
+    # Stacked bars
+    geom_rect(data=all_bars,aes(xmin=x-0.4,xmax=x+0.4,ymin=ymin,ymax=ymax,fill=category),color="white",linewidth=0.5)+
+    # Labels in white boxes (no label leader lines)
+    geom_label(data=left_dt,aes(x=x+0.55,y=mid,label=label),hjust=0,size=3.5,color="grey10",lineheight=0.95,fill="white",label.size=0,label.padding=unit(0.15,"lines"))+
+    geom_label(data=right_dt,aes(x=x+0.55,y=mid,label=label),hjust=0,size=3.5,color="grey10",lineheight=0.95,fill="white",label.size=0,label.padding=unit(0.15,"lines"))+
+    # Dataset headings
+    annotate("text",x=3,y=1.08,label="Inbred",fontface="bold",size=5.5)+
+    annotate("text",x=12,y=1.08,label="PoolSeq",fontface="bold",size=5.5)+
+    # Colors
+    scale_fill_manual(values=c(
+        "Sim-only"="#79BCE0",
+        "Shared"="#9250B5",
+        "Mel-only"="#F08F88",
+        "TSP candidates"="#8E789C",
+        "Convergent"="#B8A9C2",
+        "Other"="#DDD5E2"
+    )) +
+    scale_y_continuous(labels=percent,breaks=seq(0,1,0.25),limits=c(0,1.15),expand=c(0,0))+
+    scale_x_continuous(breaks=c(1,5,10,14),labels=c("Species variation","Shared breakdown","Species variation","Shared breakdown"),limits=c(0.3,18),expand=c(0,0))+
+    labs(x=NULL,y="Percentage",fill=NULL)+
+    theme_classic(base_size=12)+
+    theme(axis.text.x=element_text(size=10,color="black"),axis.text.y=element_text(size=10,color="black"),axis.title.y=element_text(size=12),legend.position="none",plot.margin=margin(15,20,10,15))
+}
+
+plot_shared_expansion(euler_counts)
+
+
+### 2. circular representation
 
 ## had to load this in local Rstudio 
 library(eulerr)
