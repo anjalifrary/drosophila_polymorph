@@ -4,13 +4,12 @@ library(foreach)
 
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
-inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.rds")
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
 
 load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/xtx_c2.Rdata")
 xtx <- xc
 rm(xc)
-
 
 age <- fread("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/AlleleAges.VA.cm_GEVA.txt")
 age[,chr:=tstrsplit(id, "\\.")[[1]]]
@@ -20,6 +19,335 @@ cand_classes <- c("A", "B", "F", "G", "O", "P", "X", "Y")
 tsp_classes <- c("A", "B")
 conv_classes <- c("F", "G", "O", "P", "X", "Y")
 
+
+class_cols <- c(
+  "TSP Candidates"="#FF8A80",
+  "Convergent"="#66D9E0",
+  "Other"="grey75"
+)
+
+
+inbred_dt <- merge(inbred_dt, poolseq_dt[, .(chr, pos, nLocales_poly_proj_round_mel, nLocales_poly_proj_round_sim)], by=c("chr", "pos"), all.x=T)
+
+inbred_dt[classification%in%tsp_classes, class:="TSP Candidates"]
+inbred_dt[classification%in%conv_classes, class:="Convergent"]
+inbred_dt[!classification%in%cand_classes, class := "Other"]
+
+poolseq_dt[classification%in%tsp_classes, class:="TSP Candidates"]
+poolseq_dt[classification%in%conv_classes, class:="Convergent"]
+poolseq_dt[!classification%in%cand_classes, class := "Other"]
+
+shared_dt <- rbind(
+  inbred_dt[class %in% c("TSP Candidates","Convergent", "Other"), dataset := "Inbred"],
+  poolseq_dt[class %in% c("TSP Candidates","Convergent", "Other"), dataset := "PoolSeq"], 
+  fill=T
+)
+
+# add XtXst
+shared_dt <- merge(shared_dt, xtx[, .(chr, pos, XtXst)], by=c("chr", "pos"), all.x=T)
+# poolseq_dt <- merge(poolseq_dt, xtx[, .(chr, pos, XtXst)], by=c("chr", "pos"), all.x=T)
+
+# add age info
+shared_dt <- merge(shared_dt, age[, .(chr, pos, PostMode, PostMean, PostMedian)], by=c("chr", "pos"), all.x=T)
+# poolseq_dt <- merge(poolseq_dt, age[, .(chr, pos, PostMode, PostMean, PostMedian)], by=c("chr", "pos"), all.x=T)
+
+
+### 1. Age - geva allele age mel (generations)
+### AGE
+age_dt <- shared_dt[!is.na(PostMean) & 
+  (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 20) 
+  & (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5)
+  &  (!is.na(nLocales_poly_proj_round_mel) | !is.na(nLocales_poly_proj_round_sim))
+  # (nLocales_poly_proj_round_mel >= 20 | nLocales_poly_proj_round_sim >= 5)
+  , .(
+    mean_age=mean(PostMean),
+    stderr=sd(PostMean)/sqrt(.N),
+    n=.N
+), by=.(class,dataset)]
+
+# age_dt <- shared_dt[!is.na(PostMean) &
+#     (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 20) &
+#     (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5) &
+#     (!is.na(nLocales_poly_proj_round_mel) | !is.na(nLocales_poly_proj_round_sim)), .(
+#     mean_age=mean(PostMean),
+#     stderr=sd(PostMean)/sqrt(.N),
+#     n=.N
+# ), by=.(class,dataset)]
+age_dt[, ci:=qt(0.975,n-1)*stderr]# make error bars 95% CI 
+age_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+age_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
+
+
+p_age <- ggplot(age_dt,aes(x=class,y=mean_age,color=class))+
+    geom_point(size=3)+
+    geom_errorbar(aes(ymin=(mean_age-(3*stderr)),ymax=(mean_age+(3*stderr))),width=0.3)+
+    # geom_errorbar(aes(ymin=mean_age-ci,ymax=mean_age+ci),width=0.3) +
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Mean allele age (generations)",color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_age
+
+# 1b. ecdf
+### AGE ECDF
+age_ecdf_dt <- shared_dt[!is.na(PostMean) 
+  & (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 20) 
+  & (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5)
+  &  (!is.na(nLocales_poly_proj_round_mel) | !is.na(nLocales_poly_proj_round_sim))]
+age_ecdf_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+age_ecdf_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
+
+p_age_ecdf <- ggplot(age_ecdf_dt[classification%in%cand_classes],aes(x=PostMean,color=class))+
+    stat_ecdf(linewidth=0.9)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x="Allele age (generations)",y="Proportion",color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="bottom",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_age_ecdf
+
+### 2. mel NLP 
+# 2a. mean 
+nlp_mel_dt <- shared_dt[
+  !is.na(nLocales_poly_proj_round_mel) & nLocales_poly_proj_round_mel >= 20
+  & (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5), .(
+    mean_nlp=mean(nLocales_poly_proj_round_mel),
+    stderr=sd(nLocales_poly_proj_round_mel)/sqrt(.N),
+    n=.N
+), by=.(class,dataset)]
+
+nlp_mel_dt[, ci:=qt(0.975,n-1)*stderr]
+nlp_mel_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+nlp_mel_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
+
+p_nlp_mel <- ggplot(nlp_mel_dt,aes(x=class,y=mean_nlp,color=class))+
+    geom_point(size=3)+
+    # geom_errorbar(aes(ymin=mean_nlp-ci,ymax=mean_nlp+ci),width=0.3)+
+    geom_errorbar(aes(ymin=(mean_nlp-(3*stderr)),ymax=(mean_nlp+(3*stderr))),width=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Mean mel NLP",color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_nlp_mel
+
+# 2b. violin
+nlp_mel_plot_dt <- shared_dt[
+  !is.na(nLocales_poly_proj_round_mel) & nLocales_poly_proj_round_mel >= 20
+  & (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5)]
+
+nlp_mel_plot_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+nlp_mel_plot_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
+
+p_nlp_mel <- ggplot(nlp_mel_plot_dt,aes(x=class,y=nLocales_poly_proj_round_mel,fill=class))+
+    geom_violin(trim=FALSE,scale="width",linewidth=0.3)+
+    geom_boxplot(width=0.15,outlier.shape=NA,fill="white",linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="mel NLP",fill=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_nlp_mel
+
+# 2c. density
+p_nlp_mel_density <- ggplot(nlp_mel_plot_dt,aes(x=nLocales_poly_proj_round_mel,fill=class,color=class))+
+    geom_density(alpha=0.3,linewidth=0.8)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x="mel NLP",y="Density",fill=NULL,color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="bottom",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_nlp_mel_density
+
+# 2d. ecdf
+p_nlp_mel_ecdf <- ggplot(nlp_mel_plot_dt[classification%in%cand_classes],aes(x=nLocales_poly_proj_round_mel,color=class))+
+    stat_ecdf(linewidth=0.9)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x="mel NLP",y="Proportion",color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="bottom",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_nlp_mel_ecdf
+
+# 2e. boxplots
+p_nlp_mel_box <- ggplot(nlp_mel_plot_dt,aes(x=class,y=nLocales_poly_proj_round_mel,fill=class))+
+    geom_boxplot(width=0.6,outlier.shape=NA,linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="mel NLP",fill=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_nlp_mel_box
+
+### 3. XtXst
+xtx_plot_dt <- shared_dt[nLocales_poly_proj_round_mel >= 20 & nLocales_poly_proj_round_sim >= 5]
+
+xtx_plot_dt <- xtx_plot_dt[!is.na(XtXst) & !is.na(class), .(XtXst, classification, class, dataset)]
+
+xtx_plot_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+xtx_plot_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent", "Other"))]
+
+### 3a. ECDF
+
+p_xtx_ecdf <- ggplot(xtx_plot_dt[class%in%c("TSP Candidates", "Convergent")],aes(x=XtXst,color=class))+
+    stat_ecdf(linewidth=0.9)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL, x="XtXst",y="Proportion",color=NULL)+
+    theme_classic()+
+    theme(
+            text=element_text(size=12),
+            axis.text.x=element_text(angle=30,hjust=1),
+            strip.background=element_blank(),
+            strip.text=element_text(size=12,face="bold"),
+            legend.position="bottom",
+            panel.spacing.x=unit(3,"lines")
+        )
+p_xtx_ecdf
+
+
+### 3b. Violin + boxplot
+
+p_xtx_violin <- ggplot(xtx_plot_dt[class%in%c("TSP Candidates", "Convergent")],aes(x=class,y=XtXst,fill=class))+
+    geom_violin(trim=FALSE,scale="width", linewidth=0.3)+
+    geom_boxplot(width=0.15,outlier.shape=NA,fill="white", linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL, x=NULL,y="XtXst",fill=NULL)+
+    theme_classic()+
+    theme(
+            text=element_text(size=12),
+            axis.text.x=element_text(angle=30,hjust=1),
+            strip.background=element_blank(),
+            strip.text=element_text(size=12,face="bold"),
+            legend.position="none",
+            panel.spacing.x=unit(3,"lines")
+        )
+p_xtx_violin
+
+### 3c. Density Plot
+p_xtx_density <- ggplot(xtx_plot_dt[class%in%c("TSP Candidates", "Convergent")],aes(x=XtXst,fill=class,color=class))+
+    geom_density(alpha=0.3,linewidth=0.8)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    scale_color_manual(values=class_cols)+
+    labs(
+        title=NULL,
+        x="XtXst",
+        y="Density",
+        fill=NULL,
+        color=NULL
+    )+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="bottom",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_xtx_density
+
+### 3d. Tail enrichment
+
+get_tail_enrichment <- function(data,dataset) {
+    p_vals <- seq(.01,.50,.01)
+    rbindlist(lapply(p_vals,function(p) {
+        lower <- quantile(data$XtXst,p,na.rm=TRUE)
+        upper <- quantile(data$XtXst,1-p,na.rm=TRUE)
+        rbind(
+            data.table(p=p,class="TSP Candidate",tail="Lower",enrichment=mean(data[class=="TSP Candidate",XtXst]<=lower)/p),
+            data.table(p=p,class="TSP Candidate",tail="Upper",enrichment=mean(data[class=="TSP Candidate",XtXst]>=upper)/p),
+            data.table(p=p,class="Convergent",tail="Lower",enrichment=mean(data[class=="Convergent",XtXst]<=lower)/p),
+            data.table(p=p,class="Convergent",tail="Upper",enrichment=mean(data[class=="Convergent",XtXst]>=upper)/p)
+        )
+    }))[,dataset:=dataset]
+}
+
+tail_dt <- rbind(
+    get_tail_enrichment(inbred_dt[class %in% c("TSP Candidate","Convergent") & !is.na(XtXst)],"Inbred"),
+    get_tail_enrichment(poolseq_dt[class %in% c("TSP Candidate","Convergent") & !is.na(XtXst)],"PoolSeq")
+)
+
+tail_dt[,dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+tail_dt[,tail:=factor(tail,levels=c("Lower","Upper"))]
+
+p_xtx_tail <- ggplot(tail_dt,aes(x=p,y=enrichment,color=class,linetype=class,group=class))+
+    geom_smooth(method="loess",se=FALSE,span=0.35,linewidth=0.9)+
+    geom_hline(yintercept=1,linetype="dashed",color="grey60")+
+    facet_grid(tail~dataset)+
+    scale_color_manual(values=class_cols)+
+    scale_x_continuous(labels=scales::percent,breaks=c(.01,.05,.10,.25,.50))+
+    scale_linetype_manual(values=c("TSP Candidate"="solid","Convergent"="33"))+
+    labs(x="Tail size",y="XtXst tail enrichment",color=NULL,linetype=NULL)+
+    theme_classic(base_size=12)+
+    theme(legend.position="top")
+
+p_xtx_tail
+
+
+
+
+
+### looking at overlap - OLD
 pool_tsp <- poolseq_dt[classification%in%tsp_classes, .(chr, pos, classification, aa_ref_mel, aa_alt_mel, nLocales_poly_proj_round_mel, nLocales_poly_proj_round_sim, poly_af_mel, poly_af_sim)]
 inbred_tsp <- inbred_dt[classification%in%tsp_classes, .(chr, pos, classification, aa_ref_mel, aa_alt_mel, maf_mel, maf_sim, n_samps_mel, n_samps_sim)]
 tsp_overlap <- merge(pool_tsp, inbred_tsp, by = c("chr", "pos"), suffixes=c("_pool", "_inbred"))
@@ -99,31 +427,16 @@ p_nsamps
 
 
 
-
-
-
-### old 
-# voi <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/subset_qualVar_ofInterest_classed_geva.rds")
-# voi <- readRDS("/scratch/ejy4bu/drosophila/gds_analysis/snp_dt_analysis/currentFiles/subset_qualVar_ofInterest_MAF5_06-18-2026.rds")
-
-### inbred:
-# voi <- readRDS("/scratch/ejy4bu/drosophila/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.candidatesABFGOPXY.classed.rds")
-inbred <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.candidatesABFGOPXY.classed.MAF.rds")
-
-### poolseq:
-# voi <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.candidatesABFGOPXY.classed.rds")
-poolseq <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.candidatesABFGOPXY.classed.rds")
-
 load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/xtx_c2.Rdata")
 xtx <- xc
 rm(xc)
 
-load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/Drosophila_melanogaster.11_08_2026.nlpTable.paramask.genmap.busco.repeatmask.wmdust.Rdata")
-mel_nlp <- nlp  
-rm(nlp)
-load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/Drosophila_simulans.17_06_2026.nlpTable.Rdata")
-sim_nlp <- nlp
-rm(nlp)
+# load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/Drosophila_melanogaster.11_08_2026.nlpTable.paramask.genmap.busco.repeatmask.wmdust.Rdata")
+# mel_nlp <- nlp  
+# rm(nlp)
+# load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/Drosophila_simulans.17_06_2026.nlpTable.Rdata")
+# sim_nlp <- nlp
+# rm(nlp)
 
 
 age <- fread("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/AlleleAges.VA.cm_GEVA.txt")
@@ -140,13 +453,13 @@ var <- merge(var, xtx[, .(chr, pos, XtXst)], by.y=c("chr", "pos"), by.x=c("chr_d
 var[classification%in%c("A", "B"), class:="tsp"]
 var[classification%in%c("F", "G", "O", "P", "X", "Y"), class:="conv"]
 
-var <- merge(var, mel_nlp[, .(chr, pos, nLocales_poly)],
-    by.x=c("chr_dm6", "pos_dm6"), by.y=c("chr", "pos"), all.x=T)
-setnames(var, "nLocales_poly", "nLocales_poly_mel")
+# var <- merge(var, mel_nlp[, .(chr, pos, nLocales_poly)],
+#     by.x=c("chr_dm6", "pos_dm6"), by.y=c("chr", "pos"), all.x=T)
+# setnames(var, "nLocales_poly", "nLocales_poly_mel")
 
-var <- merge(var, sim_nlp[, .(chr, pos, nLocales_poly)], 
-    by.x=c("chr_dm6", "pos_dm6"), by.y=c("chr", "pos"),  all.x=T)
-setnames(var, "nLocales_poly", "nLocales_poly_sim")
+# var <- merge(var, sim_nlp[, .(chr, pos, nLocales_poly)], 
+#     by.x=c("chr_dm6", "pos_dm6"), by.y=c("chr", "pos"),  all.x=T)
+# setnames(var, "nLocales_poly", "nLocales_poly_sim")
 
 
 
@@ -435,14 +748,14 @@ prepare_var <- function(voi) {
     class := "Conv"
   ]
 
-  # mel NLP ONLY
-  var <- merge(
-    var,
-    mel_nlp[, .(chr, pos, nLocales_poly)],
-    by.x = c("chr_dm6", "pos_dm6"),
-    by.y = c("chr", "pos"),
-    all.x = TRUE
-  )
+  # # mel NLP ONLY
+  # var <- merge(
+  #   var,
+  #   mel_nlp[, .(chr, pos, nLocales_poly)],
+  #   by.x = c("chr_dm6", "pos_dm6"),
+  #   by.y = c("chr", "pos"),
+  #   all.x = TRUE
+  # )
 
   setnames(var, "nLocales_poly", "nLocales_poly_mel")
 
