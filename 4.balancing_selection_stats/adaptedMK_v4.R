@@ -80,7 +80,35 @@ get_PsPns_SPsSPns <- function(dt, maf = 0.05){
 maf_inputs <- c(0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50)
 
 gene_counts <- rbindlist(lapply(maf_inputs, function(maf) get_PsPns_SPsSPns(shared_dt, maf)))
+shared_class_counts <- rbindlist(lapply(maf_inputs, function(maf) {
+    shared_dt[!is.na(get(gene_col)) & !is.na(classification) &
+        !is.na(get(maf_cols[1])) & !is.na(get(maf_cols[2])) &
+        pmin(get(maf_cols[1]),1-get(maf_cols[1])) >= maf &
+        pmin(get(maf_cols[2]),1-get(maf_cols[2])) >= maf,
+        .(
+            n_TSP.NS=sum(classification %in% tsp_classes & get(effect_col)=="missense_variant",na.rm=TRUE),
+            n_TSP.syn=sum(classification %in% tsp_classes & get(effect_col)=="synonymous_variant",na.rm=TRUE),
+            n_conv.NS=sum(classification %in% conv_classes & get(effect_col)=="missense_variant",na.rm=TRUE),
+            n_conv.syn=sum(classification %in% conv_classes & get(effect_col)=="synonymous_variant",na.rm=TRUE),
+            n_sharedOther.NS=sum(!classification %in% c(tsp_classes,conv_classes) & get(effect_col)=="missense_variant",na.rm=TRUE),
+            n_sharedOther.syn=sum(!classification %in% c(tsp_classes,conv_classes) & get(effect_col)=="synonymous_variant",na.rm=TRUE)
+        ), by=gene_col][, maf:=maf]
+}))
 
+gene_counts <- merge(gene_counts,shared_class_counts,by=c(gene_col,"maf"),all.x=TRUE)
+
+count_cols <- c("n_TSP.NS","n_TSP.syn","n_conv.NS","n_conv.syn","n_sharedOther.NS","n_sharedOther.syn")
+gene_counts[, (count_cols):=lapply(.SD,function(x) fifelse(is.na(x),0L,x)),.SDcols=count_cols]
+
+gene_counts[, `:=`(
+    n_TSP=n_TSP.NS+n_TSP.syn,
+    n_conv=n_conv.NS+n_conv.syn,
+    n_sharedOther=n_sharedOther.NS+n_sharedOther.syn
+)]
+
+gene_counts[, n_sharedAll:=n_TSP+n_conv+n_sharedOther]
+gene_counts[, prop_TSP_shared:=n_TSP/n_sharedAll]
+gene_counts[n_sharedAll==0, prop_TSP_shared:=NA_real_]
 
 gene_counts[, `:=`(
     OR = (Ps * SPns) / (Pns * SPs),
@@ -90,6 +118,31 @@ gene_counts[, logOR := log(OR)]
 gene_counts[Pns == 0 | SPs == 0, `:=`(OR=NA_real_, alpha=NA_real_, logOR=NA_real_)]
 
 saveRDS(gene_counts, results_dt)
+
+inbred_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds")
+poolseq_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds")
+combined_results <- rbindlist(list(
+    inbred_results[, dataset := "Inbred"], 
+    poolseq_results[, dataset := "Poolseq"]
+))
+
+saveRDS(combined_results, "/project/berglandlab/anjali/drosophila_polymorphism/balancingSelection/asymptotic_adaptedMK_11_2026_combined.rds")
+
+
+cand_classes <- c("A", "B", "F", "G", "O", "P", "X", "Y")
+tsp_classes <- c("A", "B")
+conv_classes <- c("F", "G", "O", "P", "X", "Y")
+
+class_cols <- c(
+  "TSP Candidates"="#FF8A80",
+  "Convergent"="#66D9E0",
+  "Other"="grey75"
+)
+
+inbred_dt[classification%in%tsp_classes, class:="TSP Candidates"]
+inbred_dt[classification%in%conv_classes, class:="Convergent"]
+inbred_dt[!classification%in%cand_classes, class := "Other"]
+
 
 
 # gene_counts[
