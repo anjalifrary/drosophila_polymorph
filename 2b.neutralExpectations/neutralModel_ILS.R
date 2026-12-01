@@ -99,6 +99,8 @@ cat("Masked CDS length:", num.masked.cds, "\n")
 cat("Eligible unmasked CDS length:", numEligibleSNPs, "\n")
 cat("Fraction masked:", num.masked.cds/num.unique.cds, "\n")
 
+numEligibleSNPs
+
 
 # numEligibleSNPs <- NA_integer_
 
