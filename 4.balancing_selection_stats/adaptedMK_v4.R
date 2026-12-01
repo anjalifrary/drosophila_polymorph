@@ -133,18 +133,30 @@ cand_classes <- c("A", "B", "F", "G", "O", "P", "X", "Y")
 tsp_classes <- c("A", "B")
 conv_classes <- c("F", "G", "O", "P", "X", "Y")
 
-class_cols <- c(
-  "TSP Candidates"="#FF8A80",
-  "Convergent"="#66D9E0",
-  "Other"="grey75"
-)
+# class_cols <- c(
+#   "TSP Candidates"="#FF8A80",
+#   "Convergent"="#66D9E0",
+#   "Other"="grey75"
+# )
 
-inbred_dt[classification%in%tsp_classes, class:="TSP Candidates"]
-inbred_dt[classification%in%conv_classes, class:="Convergent"]
-inbred_dt[!classification%in%cand_classes, class := "Other"]
+library(ggplot2)
+library(data.table)
 
+plot_dt <- combined_results[is.finite(alpha) & !is.na(prop_TSP_shared)]
+plot_dt[, dataset := factor(dataset, levels=c("Inbred","Poolseq"))]
 
+p_TSP_prop <- ggplot(plot_dt, aes(x=prop_TSP_shared, y=alpha)) +
+  geom_point(alpha=0.2, size=1) +
+  geom_smooth(method="lm", se=TRUE, linewidth=0.8) +
+  facet_wrap(~dataset, nrow=1) +
+  labs(x="Proportion of shared polymorphisms that are TSP candidates",
+       y=expression(alpha)) +
+  theme_classic() +
+  theme(strip.background=element_blank(),
+        strip.text=element_text(size=12),
+        axis.title=element_text(size=12))
 
+p_TSP_prop
 # gene_counts[
 #     ,
 #     c("alpha", "OR", "logOR") :=
