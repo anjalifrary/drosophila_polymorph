@@ -924,3 +924,154 @@ inbred_GO_matches[, GenesFromPoolseqGO := lapply(GenesFromPoolseqGO, function(x)
 nrow(inbred_GO_matches[FDR<0.05])
 View(inbred_GO_matches[FDR<0.05])
 View(inbred_GO_matches)
+
+
+
+### PLOT 12-1-26
+library(data.table)
+library(ggplot2)
+
+poolseq_go <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/GO/gowinda/gowinda_results_all_longFormat.rds")
+inbred_go <- readRDS("/scratch/ejy4bu/drosophila/inbred/GO/gowinda/gowinda_results_all_longFormat.rds")
+
+poolseq_go[, dataset := "PoolSeq"]
+inbred_go[, dataset := "Inbred"]
+go <- rbindlist(list(poolseq_go, inbred_go), fill=TRUE)
+
+go[, group := fcase(
+    classes == "AB", "TSP Candidates",
+    classes == "FGOPXY", "Convergent",
+    classes == "ABFGOPXY", "TSP + Convergent",
+    default=NA_character_
+)]
+
+# settings
+groups_keep <- c("TSP Candidates", "Convergent", "TSP + Convergent")
+bg <- "speciesSpecific"
+maf_def <- "polyAF"
+maf <- 5
+
+go_sub <- go[
+    group %in% groups_keep &
+    sub("_(MAF|polyAF)$", "", background) == bg &
+    MAF_def == maf_def &
+    MAF_value == maf &
+    FDR < 0.05
+]
+
+go_sub[, .N, by=.(dataset, group)]
+
+go_plot_dt <- go_sub[, .(
+    Description = first(Description),
+    ontology = first(ontology),
+    N_GenesFound = max(N_GenesFound),
+    FDR = min(FDR)
+), by=.(group, GO.id)]
+
+go_plot_dt[, logFDR := -log10(FDR)]
+
+# Top 15 GO terms per group
+setorder(go_plot_dt, group, FDR)
+go_plot_dt <- go_plot_dt[, head(.SD, 15), by=group]
+
+# Label and order
+go_plot_dt[, GO_label := paste0(Description, " (", GO.id, ")")]
+go_plot_dt[, group := factor(group, levels=groups_keep)]
+go_plot_dt[, ontology := factor(ontology, levels=c("BP", "CC", "MF"))]
+go_plot_dt[, GO_label := factor(GO_label, levels=unique(
+    go_plot_dt[order(ontology, FDR), GO_label]
+))]
+
+
+p_GO <- ggplot(go_plot_dt, aes(x=1, y=GO_label)) +
+    geom_point(aes(size=N_GenesFound, color=logFDR), alpha=0.9) +
+    facet_grid(ontology~group, scales="free_y", space="free_y") +
+    scale_color_gradient(low="#BFD8E8", high="#245A8D", name="-log10(FDR)") +
+    guides(
+        color=guide_colorbar(
+            direction="horizontal",
+            barwidth=5,
+            barheight=0.5,
+            title.position="top"
+        ),
+        size=guide_legend(
+            direction="horizontal",
+            title.position="top"
+        )
+    ) +
+    scale_x_continuous(breaks=NULL) +
+    labs(title=NULL, x=NULL, y=NULL, size="Genes found") +
+    theme_classic() +
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank(),
+        axis.text.y=element_text(size=10),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12, face="bold"),
+        legend.position="bottom",
+        legend.direction="horizontal",
+        legend.box="horizontal",
+        legend.box.just="left",
+        legend.justification="right",
+        legend.spacing.x=unit(0.5, "cm"),
+        legend.key.width=unit(1.2, "cm"),
+        panel.spacing.x=unit(3, "lines"),
+        panel.spacing.y=unit(1, "lines")
+    )
+
+p_GO
+
+
+
+### go category
+
+library(data.table)
+library(ggplot2)
+
+go_category_map <- data.table(
+    GO.id=c(
+        "GO:0010171", "GO:0040003", "GO:0062129", "GO:0005549",
+        "GO:0008010", "GO:0006412", "GO:0022626", "GO:0022627",
+        "GO:0005840", "GO:0003735", "GO:0005739", "GO:0005743",
+        "GO:0016042", "GO:0050830", "GO:0012505", "GO:0016787"
+    ),
+    category=c(
+        "Cuticle / morphogenesis", "Cuticle / morphogenesis",
+        "Cuticle / morphogenesis", "Sensory / olfaction",
+        "Cuticle / morphogenesis", "Ribosome / translation",
+        "Ribosome / translation", "Ribosome / translation",
+        "Ribosome / translation", "Ribosome / translation",
+        "Mitochondria", "Mitochondria",
+        "Lipid metabolism", "Immune / defense",
+        "Membrane / trafficking", "Enzymatic activity"
+    )
+)
+
+# Assign categories to significant GO terms
+go_cat <- merge(go_sub, go_category_map, by="GO.id")
+
+# Count unique GO terms by category and candidate group
+category_counts <- go_cat[
+    , .(n_GO=uniqueN(GO.id)), by=.(group, category)
+]
+
+# Order categories by total number of terms
+cat_order <- category_counts[
+    , .(total=sum(n_GO)), by=category
+][order(total), category]
+
+category_counts[, category := factor(category, levels=cat_order)]
+
+# Plot
+ggplot(category_counts, aes(x=category, y=n_GO, fill=group)) +
+    geom_col(position="dodge") +
+    scale_fill_manual(values=c(
+    "TSP Candidates"="#F49892",
+    "Convergent"="#9AD9DB",
+    "TSP + Convergent"="#8E789C"
+)) +
+    coord_flip() +
+    theme_classic(base_size=12) +
+    labs(x=NULL, y="Number of significant GO terms", fill=NULL) +
+    theme(legend.position="bottom")
