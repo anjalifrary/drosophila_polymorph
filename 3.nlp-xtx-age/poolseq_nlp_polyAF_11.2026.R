@@ -1,4 +1,4 @@
-### final script to make polyAF - used to make nlp files on 11/16-18/2026
+### final script to make polyAF - used to make nlp files on 12/1/26 (fixed poly af localities) and 11/16-18/2026
 
 library(SeqArray)
 library(data.table)
