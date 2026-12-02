@@ -3,7 +3,7 @@
 library(SeqArray)
 library(data.table)
 
-species <- "mel"    # mel or sim
+species <- "sim"    # mel or sim
 
 if (species == "mel") {
     gds_file <- "/scratch/ejy4bu/drosophila/DEST_remake/gds_files/dest.PoolSeq.SNAPE.001.50.03Dec2024_DACtest.norep.norm.snpGap10.snpsOnly.repeatmasked.wmdust.ann.eff.merged.biallelic.gds"
