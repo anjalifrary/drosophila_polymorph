@@ -120,6 +120,8 @@ NS_tsp_classes <- c("A")
 NS_conv_classes <- c("F", "O", "X")
 NS_shared_classes <- c("A", "C", "E", "F", "H", "J", "K", "N", "O", "Q", "S", "T", "W", "X")
 
+NS_other_classes <- setdiff(NS_shared_classes, c(NS_tsp_classes, NS_conv_classes))
+
 poolseq_dt <- add_grantham(poolseq_dt)
 inbred_dt <- add_grantham(inbred_dt)
 
@@ -148,7 +150,10 @@ make_grantham_plot_dt <- function(dt, dataset_name) {
         #    .(grantham_score, class_group = "NS TSP & Conv")],
 
         dt[classification %in% NS_shared_classes,
-           .(grantham_score, class_group = "NS Shared Variants")]
+           .(grantham_score, class_group = "NS Shared Variants")], 
+
+        dt[classification %in% NS_other_classes,
+           .(grantham_score, class_group = "NS Other")]
     ))[, dataset := dataset_name]
 }
 
@@ -161,12 +166,69 @@ grantham_plot <- grantham_plot[
     !is.na(grantham_score) & grantham_score > 0
 ]
 
+# NS all other
 grantham_plot[, class_group := factor(
     class_group,
     levels = c(
-        "NS TSP Candidates", "NS Convergent Candidates", "NS Shared Variants"
+        "NS TSP Candidates", "NS Convergent Candidates", "NS Other"
     )
 )]
+
+class_cols <- c(
+    "NS TSP Candidates" = "#FF8A80",
+    "NS Convergent Candidates" = "#66D9E0",
+    "NS Other" = "grey75"
+)
+
+
+# ### NS Shared other
+# grantham_plot[, class_group := factor(class_group, levels=c(
+#     "NS TSP Candidates", "NS Convergent Candidates", "NS Shared Variants"
+# ))]
+
+# class_cols <- c(
+#     "NS TSP Candidates" = "#FF8A80",
+#     "NS Convergent Candidates" = "#66D9E0",
+#     "NS Shared Variants" = "grey75"
+# )
+
+
+p_grantham <- ggplot(grantham_plot[!is.na(class_group)],
+    aes(x=class_group,y=grantham_score,fill=class_group))+
+    geom_violin(trim=FALSE,scale="width",linewidth=0.3)+
+    geom_boxplot(width=0.15,outlier.shape=NA,fill="white",linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Grantham score",fill=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+p_grantham
+
+p_grantham <- ggplot(grantham_plot[!is.na(class_group)],
+    aes(x=class_group,y=grantham_score,color=class_group))+
+    geom_boxplot(outlier.shape=NA)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_color_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Grantham score",color=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+p_grantham
+
+
 
 ### boxplots
 ggplot(grantham_plot, aes(x = class_group, y = grantham_score)) +
