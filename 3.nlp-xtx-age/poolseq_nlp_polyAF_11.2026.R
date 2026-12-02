@@ -8,19 +8,19 @@ species <- "mel"    # mel or sim
 if (species == "mel") {
     gds_file <- "/scratch/ejy4bu/drosophila/DEST_remake/gds_files/dest.PoolSeq.SNAPE.001.50.03Dec2024_DACtest.norep.norm.snpGap10.snpsOnly.repeatmasked.wmdust.ann.eff.merged.biallelic.gds"
     snp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/mel/dest.PoolSeq.SNAPE.001.50.03Dec2024_DACtest.snp_dt_allEffects.10_2026.rds"
-    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_mel_partial.18_11_2026.rds"
-    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.18_11_2026.rds"
+    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_mel_partial.01_12_2026.rds"
+    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.01_12_2026.rds"
 } else if (species == "sim"){
     gds_file <- "/scratch/ejy4bu/drosophila/DEST_remake/gds_files/dest.sim.all.SNAPE.001.50.20Nov2025_sim.norep.NOREP.norm.snpGap10.snpsOnly.repeatmasked.wmdust.ann.eff.dm6.merged.biallelic.dm6.sorted.m2.M2.gds"
     snp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/sim/dest.sim.all.SNAPE.001.50.20Nov2025_sim.snp_dt_allEffects.10_2026.rds"
-    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_sim_partial.16_11_2026.rds"
-    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.16_11_2026.rds"
+    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_sim_partial.01_12_2026.rds"
+    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.01_12_2026.rds"
 } else {
     stop("invalid species")
 }
 
 
-### Alan's functions
+### functions from Alan
 fis <- function(nHet, nTot, p=.5) {
     numerator <- (nHet/nTot)
     denominator <- (nTot/(nTot-1))*(2*p*(1-p) - (nHet/nTot)/(2*nTot))
@@ -40,24 +40,9 @@ mean_allele_freq_fun <- function(freq, pop, whichMean) {
   }
 
 nlp_fun <- function(variant_ids, snp_dt_batch, lib_type = "pooled") {
-
-    # bin.i=unique(snp.dt$bin)[10]
-
-    ### which SNP sets
-    # setkey(snp.dt, col)
-
-    # if(colTypes=="NS_SYN") {
-    #     ids2use <- snp.dt[J(c("missense_variant", "synonymous_variant"))][use==T][bin==bin.i]$id
-    # } else if(colTypes=="all") {
-    #     ids2use <- snp.dt[use==T][bin==bin.i]$id
-    # }
-
     ### filter
     seqResetFilter(genofile)
-    #   setkey(snp.dt, col)
-    #   variant_ids <- snp.dt[J(c("missense_variant", "synonymous_variant"))][use==TRUE & bin == bin.i, unique(id)]
     seqSetFilter(genofile, variant.id=variant_ids, sample.id=samps$sample)
-    # cat("Variants selected:", length(seqGetData(genofile, "variant.id")), "\n")
     
     selected_ids <- seqGetData(genofile, "variant.id")
     cat("Variants selected:", length(selected_ids), "\n")
@@ -75,11 +60,7 @@ nlp_fun <- function(variant_ids, snp_dt_batch, lib_type = "pooled") {
         colnames(genomat) <- seqGetData(genofile, "variant.id")
 
         geno.dt <- as.data.table(reshape2::melt(genomat))
-        # setkey(geno.dt, sample)
-        # setkey(samps, sample)
-
         geno.dt <- merge(geno.dt, samps, by = "sample")
-        # geno.dt
 
       ### summarize
         geno.geno.dt <- geno.dt[, .(nAA=sum(value==2, na.rm=T), 
@@ -98,7 +79,6 @@ nlp_fun <- function(variant_ids, snp_dt_batch, lib_type = "pooled") {
                                    tot_nAA=sum(nAA, na.rm=T), tot_nAa=sum(nAa, na.rm=T), tot_naa=sum(naa, na.rm=T),
                                    global_af=mean_allele_freq_fun(freq=af, pop=pop, "global"),                   
                                    poly_af=mean_allele_freq_fun(freq=af, pop=pop, "polymorphic")
-                                #    , randomPop_af=mean_allele_freq_fun(freq=af, pop=pop, "first")
                                 ), by = .(variant)]
 
 
@@ -165,7 +145,7 @@ nlp_fun <- function(variant_ids, snp_dt_batch, lib_type = "pooled") {
         # m <- merge(m, snp.dt, by.x="variant", by.y="variant.id")
   
         ### collapse by locality
-        # m2 <- m[,list(freq=mean(freq, na.rm=T)), list(variant, pop)]
+        m <- m[,list(freq=mean(freq, na.rm=T)), list(variant, pop)]
         
         
       ### summarize
@@ -180,14 +160,9 @@ nlp_fun <- function(variant_ids, snp_dt_batch, lib_type = "pooled") {
                         nLocales_missing=length(unique(pop[is.na(freq)])),
                         global_af=mean_allele_freq_fun(freq=freq, pop=pop, "global"),                    ### hold over from an older version: sum(ad, na.rm=T)/sum(dp, na.rm=T),
                         poly_af=mean_allele_freq_fun(freq=freq, pop=pop, "polymorphic")
-                        # ,
-                        # randomPop_af=mean_allele_freq_fun(freq=freq, pop=pop, "first")
                         ), by = .(variant)]
 
-        nlp <- merge(m.ag, snp_dt_batch, by.x = "variant", by.y = "variant.id")
-
-        # nlp <- merge(m.ag, snp.dt, by.x="variant", by.y="variant.id")
-        
+        nlp <- merge(m.ag, snp_dt_batch, by.x = "variant", by.y = "variant.id")        
     }
     stopifnot(
         !anyDuplicated(nlp$variant),
@@ -226,10 +201,16 @@ snp.dt[, bin:=floor(variant.id/1000000)]
 snp.dt[, col:=effect]
 snp.dt[, use := TRUE]
 
+# sample_ids <- seqGetData(genofile, "sample.id")
+# samps <- data.table(
+#     sample = sample_ids,
+#     pop = sub("_\\d{4}-\\d{2}-\\d{2}$", "", sample_ids)
+# )
+
 sample_ids <- seqGetData(genofile, "sample.id")
 samps <- data.table(
     sample = sample_ids,
-    pop = sub("_\\d{4}-\\d{2}-\\d{2}$", "", sample_ids)
+    pop = sub("_\\d+$", "", sub("_\\d{4}-\\d{2}-\\d{2}$", "", sample_ids))
 )
 
 snp.dt.full <- copy(snp.dt)
@@ -244,7 +225,7 @@ bin_ids <- unique(
 
 batch_size <- 100000
 nlp_results <- data.table()
-nlp_results <- readRDS(temp_file)
+# nlp_results <- readRDS(temp_file)
 
 for (bin.i in bin_ids) {
 
@@ -351,9 +332,8 @@ cat("Final polymorphic variants:", nrow(nlp), "\n")
 cat("Unique variants:", uniqueN(nlp$variant), "\n")
 table(is.na(nlp$nLocales_poly_proj_round), nlp$nLocales_total)
 
+summary(nlp$nLocales_poly_proj_round)
 
-# saveRDS(all_results, "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/mel_nlp_complete.optimized.rds")
-# saveRDS(nlp, "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/mel_nlp_complete.new.NArm.rds")
 saveRDS(nlp, nlp_file)
 cat("Saved to file: ", nlp_file, "\n")
 
