@@ -4,7 +4,8 @@ library(foreach)
 
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+# poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
 inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
 
 load("/project/berglandlab/anjali/drosophila_polymorphism/data_files/nlp/xtx_c2.Rdata")
@@ -80,7 +81,7 @@ age_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
 
 p_age <- ggplot(age_dt,aes(x=class,y=mean_age,color=class))+
     geom_point(size=3)+
-    geom_errorbar(aes(ymin=(mean_age-(3*stderr)),ymax=(mean_age+(3*stderr))),width=0.3)+
+    geom_errorbar(aes(ymin=(mean_age-(1*stderr)),ymax=(mean_age+(1*stderr))),width=0.3)+
     # geom_errorbar(aes(ymin=mean_age-ci,ymax=mean_age+ci),width=0.3) +
     facet_wrap(~dataset,nrow=1)+
     scale_color_manual(values=class_cols)+
@@ -98,7 +99,6 @@ p_age <- ggplot(age_dt,aes(x=class,y=mean_age,color=class))+
 p_age
 
 # 1b. ecdf
-### AGE ECDF
 age_ecdf_dt <- shared_dt[!is.na(PostMean) 
   & (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 20) 
   & (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5)
@@ -122,6 +122,37 @@ p_age_ecdf <- ggplot(age_ecdf_dt[classification%in%cand_classes],aes(x=PostMean,
     )
 
 p_age_ecdf
+
+# 1c. violin
+### 1c. Age violin + boxplot
+
+age_violin_dt <- shared_dt[
+  !is.na(PostMean) & (PostMean > 0) & (!is.na(variant.id_mel)) &
+  (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 1) &
+  (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 1) &
+  (!is.na(nLocales_poly_proj_round_mel) | !is.na(nLocales_poly_proj_round_sim))
+]
+
+age_violin_dt[, dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
+age_violin_dt[, class:=factor(class,levels=c("TSP Candidates","Convergent","Other"))]
+
+p_age_violin <- ggplot(age_violin_dt[classification %in% cand_classes],aes(x=class,y=PostMean,fill=class))+
+    geom_violin(trim=FALSE,scale="width",linewidth=0.3)+
+    geom_boxplot(width=0.15,outlier.shape=NA,fill="white",linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Allele age (generations)",fill=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_age_violin
 
 ### 2. mel NLP 
 # 2a. mean 
@@ -182,6 +213,26 @@ p_nlp_mel <- ggplot(nlp_mel_plot_dt,aes(x=class,y=nLocales_poly_proj_round_mel,f
 
 p_nlp_mel
 
+p_nlp_mel <- ggplot(nlp_mel_plot_dt[classification%in%cand_classes], aes(x=class,y=nLocales_poly_proj_round_mel,fill=class)) +
+  geom_violin(trim=FALSE,scale="width",adjust=1.2,linewidth=0.3) +
+  geom_boxplot(width=0.13,outlier.shape=NA,fill="white",linewidth=0.3) +
+  facet_wrap(~dataset,nrow=1) +
+  scale_fill_manual(values=class_cols) +
+  scale_y_continuous(breaks=seq(75,140,10)) +
+  coord_cartesian(ylim=c(75,140)) +
+  labs(x=NULL,y="NLP") +
+  theme_classic() +
+  theme(
+    text=element_text(size=12),
+    axis.text.x=element_text(angle=30,hjust=1),
+    strip.background=element_blank(),
+    strip.text=element_text(size=12,face="bold"),
+    legend.position="none",
+    panel.spacing.x=unit(3,"lines")
+  )
+
+p_nlp_mel
+
 # 2c. density
 p_nlp_mel_density <- ggplot(nlp_mel_plot_dt,aes(x=nLocales_poly_proj_round_mel,fill=class,color=class))+
     geom_density(alpha=0.3,linewidth=0.8)+
@@ -235,6 +286,33 @@ p_nlp_mel_box <- ggplot(nlp_mel_plot_dt,aes(x=class,y=nLocales_poly_proj_round_m
     )
 
 p_nlp_mel_box
+
+### 2.2 Sim NLP - diagnostic violin plot
+# sim NLP violin plot
+nlp_sim_plot_dt <- shared_dt[
+  !is.na(nLocales_poly_proj_round_sim) & nLocales_poly_proj_round_sim >= 5 &
+  (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 20)
+]
+nlp_sim_plot_dt[, dataset := factor(dataset, levels=c("Inbred","PoolSeq"))]
+nlp_sim_plot_dt[, class := factor(class, levels=c("TSP Candidates","Convergent","Other"))]
+
+p_nlp_sim <- ggplot(nlp_sim_plot_dt, aes(x=class,y=nLocales_poly_proj_round_sim,fill=class)) +
+  geom_violin(trim=FALSE,scale="width",linewidth=0.3) +
+  geom_boxplot(width=0.15,outlier.shape=NA,fill="white",linewidth=0.3) +
+  facet_wrap(~dataset,nrow=1) +
+  scale_fill_manual(values=class_cols) +
+  labs(title=NULL,x=NULL,y="sim NLP",fill=NULL) +
+  theme_classic() +
+  theme(
+    text=element_text(size=12),
+    axis.text.x=element_text(angle=30,hjust=1),
+    strip.background=element_blank(),
+    strip.text=element_text(size=12,face="bold"),
+    legend.position="none",
+    panel.spacing.x=unit(3,"lines")
+  )
+
+p_nlp_sim
 
 ### 3. XtXst
 xtx_plot_dt <- shared_dt[nLocales_poly_proj_round_mel >= 20 & nLocales_poly_proj_round_sim >= 5]
@@ -314,8 +392,8 @@ get_tail_enrichment <- function(data,dataset) {
         lower <- quantile(data$XtXst,p,na.rm=TRUE)
         upper <- quantile(data$XtXst,1-p,na.rm=TRUE)
         rbind(
-            data.table(p=p,class="TSP Candidate",tail="Lower",enrichment=mean(data[class=="TSP Candidate",XtXst]<=lower)/p),
-            data.table(p=p,class="TSP Candidate",tail="Upper",enrichment=mean(data[class=="TSP Candidate",XtXst]>=upper)/p),
+            data.table(p=p,class="TSP Candidates",tail="Lower",enrichment=mean(data[class=="TSP Candidates",XtXst]<=lower)/p),
+            data.table(p=p,class="TSP Candidates",tail="Upper",enrichment=mean(data[class=="TSP Candidates",XtXst]>=upper)/p),
             data.table(p=p,class="Convergent",tail="Lower",enrichment=mean(data[class=="Convergent",XtXst]<=lower)/p),
             data.table(p=p,class="Convergent",tail="Upper",enrichment=mean(data[class=="Convergent",XtXst]>=upper)/p)
         )
@@ -323,8 +401,8 @@ get_tail_enrichment <- function(data,dataset) {
 }
 
 tail_dt <- rbind(
-    get_tail_enrichment(inbred_dt[class %in% c("TSP Candidate","Convergent") & !is.na(XtXst)],"Inbred"),
-    get_tail_enrichment(poolseq_dt[class %in% c("TSP Candidate","Convergent") & !is.na(XtXst)],"PoolSeq")
+    get_tail_enrichment(inbred_dt[class %in% c("TSP Candidates","Convergent") & !is.na(XtXst)],"Inbred"),
+    get_tail_enrichment(poolseq_dt[class %in% c("TSP Candidates","Convergent") & !is.na(XtXst)],"PoolSeq")
 )
 
 tail_dt[,dataset:=factor(dataset,levels=c("Inbred","PoolSeq"))]
@@ -336,14 +414,98 @@ p_xtx_tail <- ggplot(tail_dt,aes(x=p,y=enrichment,color=class,linetype=class,gro
     facet_grid(tail~dataset)+
     scale_color_manual(values=class_cols)+
     scale_x_continuous(labels=scales::percent,breaks=c(.01,.05,.10,.25,.50))+
-    scale_linetype_manual(values=c("TSP Candidate"="solid","Convergent"="33"))+
+    scale_linetype_manual(values=c("TSP Candidates"="solid","Convergent"="33"))+
     labs(x="Tail size",y="XtXst tail enrichment",color=NULL,linetype=NULL)+
     theme_classic(base_size=12)+
     theme(legend.position="top")
 
 p_xtx_tail
 
+############################################################################
+### COMBINED FIGURE
+############################################################################
+p_population_panels <-
+  (p_nlp_mel + theme(axis.text.x=element_blank(), axis.ticks.x=element_blank())) /
+  (p_age_violin + theme(axis.text.x=element_blank(), axis.ticks.x=element_blank(),
+                        strip.text=element_blank())) /
+  (p_xtx_violin + theme(strip.text=element_blank()))
 
+p_population_panels
+
+#############################################################################
+### SUMMARY TABLE
+# KW (Kruskal Wallis) test = non parametric t test 
+
+# Combine distributions
+dist_dt <- rbindlist(list(
+  shared_dt[
+    is.finite(PostMean) & PostMean > 0 & !is.na(variant.id_mel) &
+    (is.na(nLocales_poly_proj_round_mel) | nLocales_poly_proj_round_mel >= 1) &
+    (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 1) &
+    (!is.na(nLocales_poly_proj_round_mel) | !is.na(nLocales_poly_proj_round_sim)),
+    .(dataset, class, metric="Age", value=PostMean)
+  ],
+  shared_dt[
+    !is.na(nLocales_poly_proj_round_mel) & nLocales_poly_proj_round_mel >= 20 &
+    (is.na(nLocales_poly_proj_round_sim) | nLocales_poly_proj_round_sim >= 5),
+    .(dataset, class, metric="mel NLP", value=nLocales_poly_proj_round_mel)
+  ],
+  shared_dt[
+    nLocales_poly_proj_round_mel >= 20 & nLocales_poly_proj_round_sim >= 5 &
+    is.finite(XtXst),
+    .(dataset, class, metric="XtXst", value=XtXst)
+  ]
+))
+
+# Distribution summaries
+summary_dt <- dist_dt[, .(
+  n=.N,
+  mean=mean(value),
+  sd=sd(value),
+  median=median(value),
+  Q1=quantile(value,0.25,names=FALSE),
+  Q3=quantile(value,0.75,names=FALSE),
+  min=min(value),
+  max=max(value)
+), by=.(metric,dataset,class)]
+
+# Kruskal-Wallis: TSP Candidates vs Convergent
+kw_dt <- dist_dt[class %in% c("TSP Candidates","Convergent"),
+  {
+    test <- kruskal.test(value ~ factor(class,levels=c("TSP Candidates","Convergent")))
+    .(
+      KW_chisq=unname(test$statistic),
+      df=unname(test$parameter),
+      p_value=test$p.value
+    )
+  },
+  by=.(metric,dataset)
+]
+
+# Correct for multiple testing (6 comparisons)
+kw_dt[,p_adj_Bonferroni:=p.adjust(p_value,method="bonferroni")]
+# kw_dt[, p_adj_BH:=p.adjust(p_value,method="BH")]
+
+# Combine
+summary_table <- merge(summary_dt,kw_dt,by=c("metric","dataset"),all.x=TRUE)
+
+# Order and round
+setorder(summary_table,metric,dataset,class)
+summary_table[, `:=`(
+  mean=round(mean,2),
+  sd=round(sd,2),
+  median=round(median,2),
+  Q1=round(Q1,2),
+  Q3=round(Q3,2),
+  min=round(min,2),
+  max=round(max,2),
+  KW_chisq=round(KW_chisq,3),
+  p_value=signif(p_value,3),
+  p_adj_Bonferroni=signif(p_adj_Bonferroni,3)
+  # p_adj_BH=signif(p_adj_BH,3)
+)]
+
+summary_table
 
 
 
