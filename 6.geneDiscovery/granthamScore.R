@@ -108,7 +108,7 @@ gene_level_analysis <- function(dt, dataset_name) {
 
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
 inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.rds")
 gene_col <- "gene_id_fbgn_fromGFF"
 
@@ -165,6 +165,93 @@ grantham_plot <- rbindlist(list(
 grantham_plot <- grantham_plot[
     !is.na(grantham_score) & grantham_score > 0
 ]
+
+grantham_plot[, class_group := factor(
+    class_group,
+    levels = c("NS TSP Candidates", "NS Convergent Candidates", "NS Other")
+)]
+
+class_cols <- c(
+    "NS TSP Candidates" = "#FF8A80",
+    "NS Convergent Candidates" = "#66D9E0",
+    "NS Other" = "grey75"
+)
+
+p_grantham <- ggplot(grantham_plot[!is.na(class_group)],
+                     aes(x=class_group,y=grantham_score,fill=class_group))+
+    geom_violin(trim=FALSE,scale="width",linewidth=0.3)+
+    geom_boxplot(width=0.15,outlier.shape=NA,fill="white",linewidth=0.3)+
+    facet_wrap(~dataset,nrow=1)+
+    scale_fill_manual(values=class_cols)+
+    labs(title=NULL,x=NULL,y="Grantham score",fill=NULL)+
+    theme_classic()+
+    theme(
+        text=element_text(size=12),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_blank(),
+        strip.text=element_text(size=12,face="bold"),
+        legend.position="none",
+        panel.spacing.x=unit(3,"lines")
+    )
+
+p_grantham
+
+# Summary statistics
+grantham_summary <- grantham_plot[
+    !is.na(class_group),
+    .(
+        mean_grantham=mean(grantham_score),
+        median_grantham=median(grantham_score),
+        sd_grantham=sd(grantham_score),
+        N=.N
+    ),
+    by=.(dataset,class_group)
+]
+
+# Pairwise tests
+grantham_tests <- grantham_plot[
+    !is.na(class_group),
+    {
+        tsp <- grantham_score[class_group=="NS TSP Candidates"]
+        conv <- grantham_score[class_group=="NS Convergent Candidates"]
+        other <- grantham_score[class_group=="NS Other"]
+
+        list(
+            mean_NS_tsp=mean(tsp),
+            mean_NS_Conv=mean(conv),
+            mean_NS_Other=mean(other),
+            difference_TSP_Conv=mean(tsp)-mean(conv),
+            p_TSP_Conv=t.test(tsp,conv)$p.value,
+            difference_TSP_Other=mean(tsp)-mean(other),
+            p_TSP_Other=t.test(tsp,other)$p.value,
+            difference_Conv_Other=mean(conv)-mean(other),
+            p_Conv_Other=t.test(conv,other)$p.value
+        )
+    },
+    by=dataset
+]
+
+grantham_summary
+grantham_tests
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 # NS all other
 grantham_plot[, class_group := factor(
