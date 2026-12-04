@@ -13,7 +13,8 @@ shared_dt <-readRDS(paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissen
 ###############################################################################################
 temp_dt <- copy(shared_dt)
 
-sim_nlp <-  readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.16_11_2026.rds")
+# sim_nlp <-  readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.16_11_2026.rds")
+sim_nlp <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.02_12_2026.rds")
 # select cols
 sim_nlp <- sim_nlp[, .(
     variant,
@@ -25,7 +26,9 @@ sim_nlp_cols <- setdiff(names(sim_nlp), "variant")
 setnames(sim_nlp, sim_nlp_cols, paste0(sim_nlp_cols, "_sim"))
 
 
-mel_nlp <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.18_11_2026.rds")
+# mel_nlp <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.18_11_2026.rds")
+mel_nlp <- readRDS("/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.02_12_2026.rds")
+
 # select cols
 mel_nlp <- mel_nlp[, .(
     variant,
@@ -97,8 +100,8 @@ shared_dt <- copy(temp_dt)
 shared_dt_polyMAF5 <- copy(temp_dt)
 
 ### save files:
-saveRDS(shared_dt_nlp_unfilt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.MAFunfiltered.rds"))
-saveRDS(shared_dt_polyMAF5, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.rds"))
+saveRDS(shared_dt_nlp_unfilt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.MAFunfiltered.rds"))
+saveRDS(shared_dt_polyMAF5, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.rds"))
 
 
 ###############################################################################################
@@ -600,7 +603,7 @@ shared_dt[!is.na(codon_id_dm6) & codon_id_dm6%in%opp_codons, `:=` (keep_mel = "o
 table(shared_dt$keep_sim, useNA="ifany")
 table(shared_dt$keep_mel, useNA="ifany")
 
-saveRDS(shared_dt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.annotatedSim.annotatedMel.rds"))
+saveRDS(shared_dt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.annotatedSim.annotatedMel.rds"))
 
 
 ###############################################################################################
@@ -701,10 +704,9 @@ new_order <- c(
 
 new_order <- intersect(new_order, names(filtered_dt))
 filtered_dt <- filtered_dt[, ..new_order]
-saveRDS(filtered_dt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.annotatedSim.annotatedMel.cleaner.rds"))
+saveRDS(filtered_dt, paste0(out_dir, "dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.annotatedSim.annotatedMel.cleaner.rds"))
 
-### end new script 
-
+stop("End of script")
 
 
 
