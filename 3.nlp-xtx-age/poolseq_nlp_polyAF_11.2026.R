@@ -8,13 +8,13 @@ species <- "sim"    # mel or sim
 if (species == "mel") {
     gds_file <- "/scratch/ejy4bu/drosophila/DEST_remake/gds_files/dest.PoolSeq.SNAPE.001.50.03Dec2024_DACtest.norep.norm.snpGap10.snpsOnly.repeatmasked.wmdust.ann.eff.merged.biallelic.gds"
     snp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/mel/dest.PoolSeq.SNAPE.001.50.03Dec2024_DACtest.snp_dt_allEffects.10_2026.rds"
-    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_mel_partial.01_12_2026.rds"
-    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.01_12_2026.rds"
+    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_mel_partial.02_12_2026.rds"
+    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/mel_nlp.02_12_2026.rds"
 } else if (species == "sim"){
     gds_file <- "/scratch/ejy4bu/drosophila/DEST_remake/gds_files/dest.sim.all.SNAPE.001.50.20Nov2025_sim.norep.NOREP.norm.snpGap10.snpsOnly.repeatmasked.wmdust.ann.eff.dm6.merged.biallelic.dm6.sorted.m2.M2.gds"
     snp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/sim/dest.sim.all.SNAPE.001.50.20Nov2025_sim.snp_dt_allEffects.10_2026.rds"
-    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_sim_partial.01_12_2026.rds"
-    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.01_12_2026.rds"
+    temp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/nlp_sim_partial.02_12_2026.rds"
+    nlp_file <- "/scratch/ejy4bu/drosophila/DEST_remake/snpDT/nlp/sim_nlp.02_12_2026.rds"
 } else {
     stop("invalid species")
 }
@@ -208,9 +208,13 @@ snp.dt[, use := TRUE]
 # )
 
 sample_ids <- seqGetData(genofile, "sample.id")
+# samps <- data.table(
+#     sample = sample_ids,
+#     pop = sub("_\\d+$", "", sub("_\\d{4}-\\d{2}-\\d{2}$", "", sample_ids))
+# )
 samps <- data.table(
     sample = sample_ids,
-    pop = sub("_\\d+$", "", sub("_\\d{4}-\\d{2}-\\d{2}$", "", sample_ids))
+    pop = sub("^(([^_]+_){2}[^_]+).*", "\\1", sample_ids)
 )
 
 snp.dt.full <- copy(snp.dt)
