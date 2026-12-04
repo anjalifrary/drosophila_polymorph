@@ -10,11 +10,11 @@ spp <- "mel"
 if (dataset == "inbred") {
     shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.fbgn.rds")
     maf_cols <- c("maf_mel", "maf_sim")
-    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
+    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_12_2026.rds"
 } else if (dataset == "poolseq") {
     shared_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.fbgn.rds")
     maf_cols <- c("poly_af_mel", "poly_af_sim")
-    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds"
+    results_dt <- "/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_12_2026.rds"
 
 
 } else {
@@ -111,22 +111,24 @@ gene_counts[, prop_TSP_shared:=n_TSP/n_sharedAll]
 gene_counts[n_sharedAll==0, prop_TSP_shared:=NA_real_]
 
 gene_counts[, `:=`(
-    OR = (Ps * SPns) / (Pns * SPs),
-    alpha = 1 - (Ps * SPns) / (Pns * SPs)
+    # OR = (Ps * SPns) / (Pns * SPs),
+    # alpha = 1 - (Ps * SPns) / (Pns * SPs)
+    OR = (Pns * SPs) / (Ps * SPns),
+    alpha = 1 - (Pns * SPs) / (Ps * SPns)
 )]
 gene_counts[, logOR := log(OR)]
 gene_counts[Pns == 0 | SPs == 0, `:=`(OR=NA_real_, alpha=NA_real_, logOR=NA_real_)]
 
 saveRDS(gene_counts, results_dt)
 
-inbred_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds")
-poolseq_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_11_2026.rds")
+inbred_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/geneLevel_analysis/MKish/asymptotic_adaptedMK_12_2026.rds")
+poolseq_results <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/geneLevel_analysis/MKish/asymptotic_adaptedMK_12_2026.rds")
 combined_results <- rbindlist(list(
     inbred_results[, dataset := "Inbred"], 
     poolseq_results[, dataset := "Poolseq"]
 ))
 
-saveRDS(combined_results, "/project/berglandlab/anjali/drosophila_polymorphism/balancingSelection/asymptotic_adaptedMK_11_2026_combined.rds")
+saveRDS(combined_results, "/project/berglandlab/anjali/drosophila_polymorphism/balancingSelection/asymptotic_adaptedMK_12_2026_combined.rds")
 
 
 cand_classes <- c("A", "B", "F", "G", "O", "P", "X", "Y")
@@ -142,21 +144,30 @@ conv_classes <- c("F", "G", "O", "P", "X", "Y")
 library(ggplot2)
 library(data.table)
 
-plot_dt <- combined_results[is.finite(alpha) & !is.na(prop_TSP_shared)]
+# plot_dt <- combined_results[is.finite(alpha) & !is.na(prop_TSP_shared)]
+plot_dt <- combined_results[is.finite(alpha) & !is.na(prop_TSP_shared) & prop_TSP_shared < 1]
+plot_dt <- combined_results[is.finite(logOR) & !is.na(prop_TSP_shared) & prop_TSP_shared < 1]
+
 plot_dt[, dataset := factor(dataset, levels=c("Inbred","Poolseq"))]
 
-p_TSP_prop <- ggplot(plot_dt, aes(x=prop_TSP_shared, y=alpha)) +
-  geom_point(alpha=0.2, size=1) +
-  geom_smooth(method="lm", se=TRUE, linewidth=0.8) +
-  facet_wrap(~dataset, nrow=1) +
-  labs(x="Proportion of shared polymorphisms that are TSP candidates",
-       y=expression(alpha)) +
-  theme_classic() +
-  theme(strip.background=element_blank(),
+p_TSP_prop <- ggplot(plot_dt, aes(x=prop_TSP_shared, y=
+logOR
+# alpha
+)) +
+geom_point(alpha=0.2, size=1) +
+geom_hline(yintercept=0, linetype="dashed", color="black") +
+geom_smooth(method="lm", se=TRUE, linewidth=0.8) +
+facet_wrap(~dataset, nrow=1) +
+labs(x="Proportion of shared polymorphisms that are TSP candidates",
+    y="log(OR)") +
+    # y=expression(alpha)) +
+theme_classic() +
+theme(strip.background=element_blank(),
         strip.text=element_text(size=12),
         axis.title=element_text(size=12))
 
 p_TSP_prop
+
 # gene_counts[
 #     ,
 #     c("alpha", "OR", "logOR") :=
