@@ -3,7 +3,7 @@ library(ggplot2)
 library(scales)
 
 # load tables (including non-shared and shared variation, both TSP/conv and different)
-poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.11_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
+poolseq_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/poolseq/classed/dest.mel.sim.PoolSeq.SNAPE.001.50.SynMissense.12_2026.nlp.polyMAF5.shared.bothMelSim.classed.rds")
 inbred_dt <- readRDS("/project/berglandlab/anjali/drosophila_polymorphism/classification/inbred/classed/dsim3.signor.DGRP2.source_BCM-HGSC.11_2026.shared.bothMelSim.0.05MAFfilter.classed.rds")
 
 
@@ -100,6 +100,7 @@ plot_shared_expansion <- function(counts) {
     annotate("text",x=3,y=1.08,label="Inbred",fontface="bold",size=5.5)+
     annotate("text",x=12,y=1.08,label="PoolSeq",fontface="bold",size=5.5)+
     # Colors
+    
     scale_fill_manual(values=c(
         "Sim-only"="#79BCE0",
         "Shared"="#9250B5",
@@ -108,6 +109,7 @@ plot_shared_expansion <- function(counts) {
         "Convergent"="#B8A9C2",
         "Other"="#DDD5E2"
     )) +
+    
     scale_y_continuous(labels=percent,breaks=seq(0,1,0.25),limits=c(0,1.15),expand=c(0,0))+
     scale_x_continuous(breaks=c(1,5,10,14),labels=c("Species variation","Shared breakdown","Species variation","Shared breakdown"),limits=c(0.3,18),expand=c(0,0))+
     labs(x=NULL,y="Percentage",fill=NULL)+
@@ -116,6 +118,93 @@ plot_shared_expansion <- function(counts) {
 }
 
 plot_shared_expansion(euler_counts)
+
+### distribution of syn / NS
+### SNP counts by candidate group and effect
+
+# Count shared SNPs by dataset, group, and effect
+get_effect_counts <- function(dt, dataset_name) {
+  shared <- copy(dt[!is.na(variant.id_mel) & !is.na(variant.id_sim)])
+
+  shared[, group := fcase(
+    classification %in% tsp_classes, "TSP Candidates",
+    classification %in% conv_classes, "Convergent",
+    default = NA_character_
+  )]
+
+  shared[, effect := fcase(
+    classification %in% c("A", "F", "O", "X"), "Nonsynonymous",
+    classification %in% c("B", "G", "P", "Y"), "Synonymous",
+    default = NA_character_
+  )]
+
+  shared[!is.na(group) & !is.na(effect),
+    .(N = .N),
+    by = .(group, effect)
+  ][, dataset := dataset_name]
+}
+
+effect_counts <- rbindlist(list(
+  get_effect_counts(inbred_dt, "Inbred"),
+  get_effect_counts(poolseq_dt, "PoolSeq")
+))
+
+# Include zero-count combinations if any
+effect_counts <- merge(
+  CJ(
+    dataset = c("Inbred", "PoolSeq"),
+    group = c("TSP Candidates", "Convergent"),
+    effect = c("Synonymous", "Nonsynonymous")
+  ),
+  effect_counts,
+  by = c("dataset", "group", "effect"),
+  all.x = TRUE
+)
+
+effect_counts[is.na(N), N := 0]
+
+# Factor ordering
+effect_counts[, dataset := factor(dataset, levels = c("Inbred", "PoolSeq"))]
+effect_counts[, group := factor(group, levels = c("TSP Candidates", "Convergent"))]
+effect_counts[, effect := factor(effect, levels = c("Synonymous", "Nonsynonymous"))]
+
+# Plot
+p_effect_counts <- ggplot(
+    effect_counts,
+    aes(x = group, y = N, fill = effect)
+    ) +
+    geom_col(width = 0.65, color = "white", linewidth = 0.4) +
+    scale_fill_manual(values = c(
+        "Synonymous" = "#B8E5F2",
+        "Nonsynonymous" = "#FFC0B5"
+    )) +
+    scale_y_continuous(
+        labels = comma,
+        expand = expansion(mult = c(0, 0.08))
+    ) +
+    labs(
+        x = NULL,
+        y = "Number of SNPs",
+        fill = "Effect"
+    ) +
+    facet_wrap(~dataset, nrow = 1) +
+    theme_classic(base_size = 12) +
+    theme(
+        strip.background = element_blank(),
+        strip.text = element_text(size = 12, face = "bold", color = "black"),
+        axis.text = element_text(size = 10, color = "black"),
+        axis.title = element_text(size = 12),
+        legend.title = element_text(size = 11),
+        legend.text = element_text(size = 10),
+        legend.position = "right",
+        panel.spacing.x = unit(3, "lines")
+    )
+
+p_effect_counts
+
+
+
+
 
 
 ### 2. circular representation
