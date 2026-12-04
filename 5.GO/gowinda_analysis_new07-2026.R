@@ -951,12 +951,20 @@ bg <- "speciesSpecific"
 maf_def <- "polyAF"
 maf <- 5
 
+# go_sub <- go[
+#     group %in% groups_keep &
+#     sub("_(MAF|polyAF)$", "", background) == bg &
+#     MAF_def == maf_def &
+#     MAF_value == maf &
+#     FDR < 0.05
+# ]
 go_sub <- go[
     group %in% groups_keep &
     sub("_(MAF|polyAF)$", "", background) == bg &
     MAF_def == maf_def &
     MAF_value == maf &
-    FDR < 0.05
+    FDR < 0.05 &
+    N_GenesFound >= 5
 ]
 
 go_sub[, .N, by=.(dataset, group)]
@@ -972,15 +980,14 @@ go_plot_dt[, logFDR := -log10(FDR)]
 
 # Top 15 GO terms per group
 setorder(go_plot_dt, group, FDR)
-go_plot_dt <- go_plot_dt[, head(.SD, 15), by=group]
+# go_plot_dt <- go_plot_dt[, head(.SD, 15), by=group]
 
 # Label and order
 go_plot_dt[, GO_label := paste0(Description, " (", GO.id, ")")]
 go_plot_dt[, group := factor(group, levels=groups_keep)]
 go_plot_dt[, ontology := factor(ontology, levels=c("BP", "CC", "MF"))]
 go_plot_dt[, GO_label := factor(GO_label, levels=unique(
-    go_plot_dt[order(ontology, FDR), GO_label]
-))]
+go_plot_dt[order(ontology, FDR), GO_label]))]
 
 
 p_GO <- ggplot(go_plot_dt, aes(x=1, y=GO_label)) +
@@ -1067,9 +1074,11 @@ category_counts[, category := factor(category, levels=cat_order)]
 ggplot(category_counts, aes(x=category, y=n_GO, fill=group)) +
     geom_col(position="dodge") +
     scale_fill_manual(values=c(
-    "TSP Candidates"="#F49892",
-    "Convergent"="#9AD9DB",
-    "TSP + Convergent"="#8E789C"
+     "TSP Candidates"="lightblue1",
+    "TSP + Convergent"="plum3",
+    # "TSP Candidates"="#F49892",
+    "Convergent"="#9AD9DB"
+    # "TSP + Convergent"="#8E789C"
 )) +
     coord_flip() +
     theme_classic(base_size=12) +
